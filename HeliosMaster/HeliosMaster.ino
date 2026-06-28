@@ -347,6 +347,7 @@ const char HTTP_INDEX[] PROGMEM = R"raw(
       box-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.3);
       display: flex;
       flex-direction: column;
+      min-height: 0;
     }
 
     .card-title {
@@ -536,6 +537,7 @@ const char HTTP_INDEX[] PROGMEM = R"raw(
       border: 1px solid rgba(255, 255, 255, 0.02);
       overflow: hidden;
       flex: 1;
+      min-height: 0;
     }
     .chat-messages {
       flex: 1;
@@ -544,7 +546,7 @@ const char HTTP_INDEX[] PROGMEM = R"raw(
       display: flex;
       flex-direction: column;
       gap: 10px;
-      min-height: 100px;
+      min-height: 0;
     }
     .chat-bubble {
       max-width: 85%;
@@ -831,14 +833,11 @@ const char HTTP_INDEX[] PROGMEM = R"raw(
             </div>
             <div>
               <div class="ldr-lbl" style="font-size:0.65rem; font-weight:600; margin-bottom:4px; text-transform: uppercase;">Deploy Parameters</div>
-              <div class="dropzone" id="dropzone" onclick="document.getElementById('file-upload').click()" style="padding: 6px; height: 50px; display: flex; flex-direction: column; justify-content: center;">
-                <svg style="width: 16px; height: 16px; fill: var(--accent); margin: 0 auto 1px;" viewBox="0 0 24 24">
-                  <path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/>
-                </svg>
-                <p style="font-size: 0.6rem; margin: 0; line-height: 1.1;">Upload JSON</p>
+              <div class="dropzone" id="dropzone" onclick="document.getElementById('file-upload').click()" style="padding: 4px; height: 32px; display: flex; flex-direction: column; justify-content: center; margin-bottom: 4px;">
+                <p style="font-size: 0.65rem; margin: 0; line-height: 1.1;">Upload JSON</p>
                 <input type="file" id="file-upload" style="display:none;" onchange="uploadModelFile(this.files[0])">
               </div>
-              <div id="upload-status" style="font-size: 0.6rem; text-align: center; margin-top: 2px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+              <button class="btn btn-sec" style="padding: 4px; font-size:0.7rem; color:var(--danger); border-color:rgba(239,68,68,0.2); width:100%;" onclick="deleteModel()">Delete Model</button>
             </div>
           </div>
         </div>
@@ -954,6 +953,17 @@ const char HTTP_INDEX[] PROGMEM = R"raw(
         fetch('/clear_log', { method: 'POST' })
           .then(res => res.text())
           .then(msg => alert(msg));
+      }
+    }
+
+    function deleteModel() {
+      if (confirm("Are you sure you want to delete the active AI model from memory?")) {
+        fetch('/delete_model', { method: 'POST' })
+          .then(res => res.text())
+          .then(msg => {
+            alert(msg);
+            fetchTelemetry();
+          });
       }
     }
 
@@ -1347,6 +1357,18 @@ void handleSetTraining() {
   server.send(200, "text/plain", "OK");
 }
 
+void handleDeleteModel() {
+  if (LittleFS.exists("/model_params.json")) {
+    LittleFS.remove("/model_params.json");
+  }
+  activeModel.loaded = false;
+  activeModel.modelType = "none";
+  currentMode = "REACTIVE";
+  Serial.println("MODE:REACTIVE");
+  Serial.println("BEEP:ERROR");
+  server.send(200, "text/plain", "AI Model parameter file deleted successfully from LittleFS storage. Device tracking reverted to REACTIVE mode.");
+}
+
 void handleDownloadCsv() {
   if (!LittleFS.exists("/tracker_data.csv")) {
     server.send(404, "text/plain", "Dataset file empty or not created yet.");
@@ -1433,6 +1455,7 @@ void setup() {
   server.on("/deploy_model", HTTP_POST, handleDeployModel);
   server.on("/download_model", HTTP_GET, handleDownloadModel);
   server.on("/set_training", HTTP_POST, handleSetTraining);
+  server.on("/delete_model", HTTP_POST, handleDeleteModel);
   
   server.begin();
 }
