@@ -13,9 +13,9 @@
  * ============================================================
  */
 
+#include <Wire.h>
 #include <LCD-I2C.h>
 #include <Servo.h>
-#include <Wire.h>
 
 // ─── Pin Definitions ────────────────────────────────────────
 #define BUZZER_PIN 6
@@ -58,6 +58,11 @@ const unsigned long RESTING_BEEP_INTERVAL =
 
 // ─── Movement Tracking State ────────────────────────────────
 bool wasMoving = false;
+
+// ─── Sudden Drop Detection Variables ────────────────────────
+unsigned long lastDropCheckTime = 0;
+int ldrHistory[3] = {800, 800, 800};
+bool isCovered = false;
 
 // ─── Serial Communication Buffer ─────────────────────────────
 char rxBuf[48];
@@ -286,22 +291,28 @@ void loop() {
     lastRestingBeepTime = currentMillis; // Sync heartbeat interval
   }
 
-  // 7. Pulse Resting Heartbeat Beep (500ms chirp every 4s when idle)
+  // 7. Pulse Resting Heartbeat Beep (urgent double-beep if covered, standard heartbeat if resting)
   if (!wasMoving) {
     if (currentMillis - lastRestingBeepTime >= RESTING_BEEP_INTERVAL) {
       lastRestingBeepTime = currentMillis;
-      tone(BUZZER_PIN, 800, 100);
-      delay(40);
-      tone(BUZZER_PIN, 500, 100);
-      // 2.2kHz chirp for 500ms
+      if (isCovered) {
+        // High urgency alert chirp when covered!
+        tone(BUZZER_PIN, 850, 80);
+        delay(120);
+        tone(BUZZER_PIN, 850, 80);
+      } else {
+        tone(BUZZER_PIN, 800, 100);
+        delay(40);
+        tone(BUZZER_PIN, 500, 100);
+      }
     }
   }
 
-  // 8. Send Telemetry Packet to ESP-01 Master
+  // 8. Send Telemetry Packet to ESP-01 Master (appends covered flag as 8th field)
   if (currentMillis - lastTelemetryTime >= TELEMETRY_INTERVAL) {
     lastTelemetryTime = currentMillis;
 
-    // Packet structure: DATA:tl,tr,bl,br,posH,posV,voltage
+    // Packet structure: DATA:tl,tr,bl,br,posH,posV,voltage,isCovered
     Serial.print(F("DATA:"));
     Serial.print(tl);
     Serial.print(F(","));
@@ -315,29 +326,62 @@ void loop() {
     Serial.print(F(","));
     Serial.print(posV);
     Serial.print(F(","));
-    Serial.println(simulatedVoltage, 2);
+    Serial.print(simulatedVoltage, 2);
+    Serial.print(F(","));
+    Serial.println(isCovered ? 1 : 0);
   }
 
-  // 9. Update local 16x2 LCD display
+  // 9. Update local 16x2 LCD display (shows ALERT if covered)
   if (currentMillis - lastLcdUpdateTime >= LCD_UPDATE_INTERVAL) {
     lastLcdUpdateTime = currentMillis;
 
     lcd.setCursor(0, 0);
-    lcd.print(F("MODE: "));
-    if (currentMode == MODE_REACTIVE)
-      lcd.print(F("REACTIVE"));
-    else if (currentMode == MODE_AI)
-      lcd.print(F("AI-EDGE "));
-    else if (currentMode == MODE_MANUAL)
-      lcd.print(F("MANUAL  "));
+    if (isCovered) {
+      lcd.print(F("ALERT: OCCLUDED "));
+      lcd.setCursor(0, 1);
+      lcd.print(F("CHECK PANEL CELL"));
+    } else {
+      lcd.print(F("MODE: "));
+      if (currentMode == MODE_REACTIVE)
+        lcd.print(F("REACTIVE"));
+      else if (currentMode == MODE_AI)
+        lcd.print(F("AI-EDGE "));
+      else if (currentMode == MODE_MANUAL)
+        lcd.print(F("MANUAL  "));
 
-    lcd.setCursor(0, 1);
-    lcd.print(F("H:"));
-    lcd.print(posH);
-    lcd.print(F(" V:"));
-    lcd.print(posV);
-    lcd.print(F(" "));
-    lcd.print(simulatedVoltage, 1);
-    lcd.print(F("V   ")); // extra spaces to clear previous text
+      lcd.setCursor(0, 1);
+      lcd.print(F("H:"));
+      lcd.print(posH);
+      lcd.print(F(" V:"));
+      lcd.print(posV);
+      lcd.print(F(" "));
+      lcd.print(simulatedVoltage, 1);
+      lcd.print(F("V   ")); // extra spaces to clear previous text
+    }
+  }
+
+  // 10. Perform Sudden Drop Detection (LDR drop of >50% in 2s)
+  if (currentMillis - lastDropCheckTime >= 1000) {
+    lastDropCheckTime = currentMillis;
+    
+    // Shift history
+    ldrHistory[2] = ldrHistory[1];
+    ldrHistory[1] = ldrHistory[0];
+    ldrHistory[0] = (int)avgLdr;
+    
+    int prevVal = ldrHistory[2];
+    int currVal = ldrHistory[0];
+    
+    if (prevVal > 300 && currVal < 185 && (prevVal - currVal) > (prevVal / 2)) {
+      if (!isCovered) {
+        isCovered = true;
+        // Alarm chime
+        tone(BUZZER_PIN, 850, 80);
+        delay(120);
+        tone(BUZZER_PIN, 850, 80);
+      }
+    } else if (currVal > 220) {
+      isCovered = false;
+    }
   }
 }

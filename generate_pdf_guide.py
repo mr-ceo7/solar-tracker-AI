@@ -420,6 +420,18 @@ def build_pdf(filename="Helios_AI_Technical_Manual.pdf"):
     story.append(Spacer(1, 5))
     story.append(Paragraph("<i>Figure 3.1: Network topology of the embedded feedforward MLP model.</i>", ParagraphStyle('Cap3', parent=body_style, fontName='Helvetica-Oblique', fontSize=8, alignment=1)))
     
+    story.append(Paragraph("<b>3. AI Diagnostics Chatspace & Digital Twin Anomaly Detection:</b>", h2_style))
+    sw_p4 = """
+    Helios-AI implements a robust, double-layered physical anomaly detection system to identify faulty or occluded solar panels:
+    <br/><br/>
+    <b>1. Rate-of-Change (Sudden Drop) Occlusion:</b> The Arduino slave firmware monitors the average LDR intensity at a 1Hz frequency using a rolling historical buffer. If average LDR drops by more than 50% within a 2-second window (going from a daylight level above 300 to below 185), a sudden cover anomaly is registered. The co-processor immediately sounds an urgent dual-beep acoustic alarm (850Hz) via the piezo buzzer and overrides the 16x2 LCD display to read <i>"ALERT: OCCLUDED / CHECK PANEL CELL"</i>.
+    <br/><br/>
+    <b>2. Multi-Panel Farm Baseline Comparison:</b> The ESP-01 Master maintains a dynamic daylight baseline tracking peak solar intensity. To prevent drift issues as evening approaches, the baseline decays by 0.5% every second down to a floor of 200. If the physical panel's average LDR drops below 35% of this daylight baseline while in daylight, it flags a physical occlusion anomaly.
+    <br/><br/>
+    These anomalies are transmitted in real-time, displayed on the Bento-style web portal, and can be diagnosed conversationalized via the high-fidelity <b>Gemini-style Chatspace</b> interface.
+    """
+    story.append(Paragraph(sw_p4, body_style))
+    
     story.append(PageBreak())
 
     # ═══════════════════════════════════════════════════════════

@@ -1,5 +1,9 @@
 import os
 import json
+import time
+import requests
+import threading
+from io import StringIO
 import numpy as np
 import pandas as pd
 from flask import Flask, request, jsonify, render_template_string, send_file
@@ -7,6 +11,10 @@ from sklearn.linear_model import LinearRegression
 from sklearn.neural_network import MLPRegressor
 
 app = Flask(__name__)
+
+# Cache states for auto-training
+last_seen_rows = 0
+last_r2_score = -1.0
 
 # ═══════════════════════════════════════════════════════════
 #  PREMIUM GLASSMORPHIC HTML TEMPLATE
@@ -76,6 +84,7 @@ HTML_TEMPLATE = """
       color: var(--glow-color);
       border-bottom: 1px solid var(--border-color);
       padding-bottom: 12px;
+      padding-top: 6px;
     }
     .form-group {
       margin-bottom: 24px;
@@ -309,6 +318,123 @@ HTML_TEMPLATE = """
 """
 
 # ═══════════════════════════════════════════════════════════
+#  CLOSED-LOOP BACKGROUND SELF-TRAINING SYNC LOOP
+# ═══════════════════════════════════════════════════════════
+
+def background_sync_loop():
+    global last_seen_rows, last_r2_score
+    print("Background training sync thread started...")
+    
+    while True:
+        try:
+            url_csv = "http://192.168.4.1/download_csv"
+            response = requests.get(url_csv, timeout=3)
+            
+            if response.status_code == 200:
+                csv_data = response.text
+                df = pd.read_csv(StringIO(csv_data))
+                current_rows = len(df)
+                
+                # Auto-train if we have new rows (min 5 calibration points)
+                if current_rows > 5 and current_rows != last_seen_rows:
+                    print(f"[Sync] New calibration data: {current_rows} rows. Training updated model...")
+                    try:
+                        # Notify start
+                        try:
+                            requests.post("http://192.168.4.1/set_training", data={"training": "1", "status": "Synchronizing datasets..."}, timeout=2)
+                        except:
+                            pass
+                        
+                        # Normalize LDR columns
+                        ldr_sum = df['tl'] + df['tr'] + df['bl'] + df['br']
+                        ldr_sum = ldr_sum.replace(0, 1.0)
+                        df['n_tl'] = df['tl'] / ldr_sum
+                        df['n_tr'] = df['tr'] / ldr_sum
+                        df['n_bl'] = df['bl'] / ldr_sum
+                        df['n_br'] = df['br'] / ldr_sum
+                        
+                        X = df[['n_tl', 'n_tr', 'n_bl', 'n_br']].values
+                        y = df[['posH', 'posV']].values
+                        
+                        # Notify training start
+                        try:
+                            requests.post("http://192.168.4.1/set_training", data={"training": "1", "status": "Fitting MLP network weights..."}, timeout=2)
+                        except:
+                            pass
+
+                        # Train MLP
+                        model = MLPRegressor(
+                            hidden_layer_sizes=(8,),
+                            activation='relu',
+                            solver='lbfgs',
+                            max_iter=4000,
+                            random_state=42
+                        )
+                        model.fit(X, y)
+                        y_pred = model.predict(X)
+                        
+                        # Compute average R2 score
+                        r2_h = float(np.clip(1.0 - (np.sum((y[:, 0] - y_pred[:, 0])**2) / np.sum((y[:, 0] - np.mean(y[:, 0]))**2)), 0.0, 1.0))
+                        r2_v = float(np.clip(1.0 - (np.sum((y[:, 1] - y_pred[:, 1])**2) / np.sum((y[:, 1] - np.mean(y[:, 1]))**2)), 0.0, 1.0))
+                        avg_r2 = (r2_h + r2_v) / 2.0
+                        
+                        print(f"[Sync] Model fit successful. Avg R2 = {avg_r2:.4f}")
+                        
+                        # Auto-deploy if R2 improves over previous best
+                        if avg_r2 > last_r2_score:
+                            try:
+                                requests.post("http://192.168.4.1/set_training", data={"training": "1", "status": "Deploying optimized parameters..."}, timeout=2)
+                            except:
+                                pass
+                                
+                            w1 = model.coefs_[0].T.tolist()
+                            b1 = model.intercepts_[0].tolist()
+                            w2 = model.coefs_[1].T.tolist()
+                            b2 = model.intercepts_[1].tolist()
+                            
+                            params_dict = {
+                                "model_type": "mlp",
+                                "w1": w1,
+                                "b1": b1,
+                                "w2": w2,
+                                "b2": b2
+                            }
+                            
+                            # POST to ESP-01
+                            url_deploy = "http://192.168.4.1/deploy_model"
+                            deploy_res = requests.post(
+                                url_deploy, 
+                                data={"model_file": json.dumps(params_dict)}, 
+                                timeout=5
+                            )
+                            if deploy_res.status_code == 200:
+                                print(f"[Sync] Successfully deployed optimized weights to ESP-01 (R2: {avg_r2:.4f})")
+                                last_r2_score = avg_r2
+                                
+                                # Cache parameters locally for download
+                                temp_path = os.path.join(os.path.dirname(__file__), 'model_params.json')
+                                with open(temp_path, 'w') as f:
+                                    json.dump(params_dict, f, indent=2)
+                            else:
+                                print(f"[Sync] Deploy failed with code {deploy_res.status_code}: {deploy_res.text}")
+                                
+                        last_seen_rows = current_rows
+                    finally:
+                        # Reset training state on ESP-01
+                        try:
+                            requests.post("http://192.168.4.1/set_training", data={"training": "0", "status": "Idle"}, timeout=2)
+                        except:
+                            pass
+                    
+        except requests.exceptions.RequestException:
+            # Standby if ESP-01 AP is offline or not reachable
+            pass
+        except Exception as e:
+            print(f"[Sync Error] {e}")
+            
+        time.sleep(10)
+
+# ═══════════════════════════════════════════════════════════
 #  FLASK ROUTING LOGIC
 # ═══════════════════════════════════════════════════════════
 
@@ -318,6 +444,7 @@ def index():
 
 @app.route('/train', methods=['POST'])
 def train():
+    global last_r2_score
     if 'csv_file' not in request.files:
         return "No file uploaded", 400
     
@@ -327,21 +454,17 @@ def train():
     if file.filename == '':
         return "Empty file uploaded", 400
     
-    # Load dataset
     try:
         df = pd.read_csv(file)
     except Exception as e:
         return f"Failed to parse CSV file: {e}", 400
     
-    # Check headers
     required_cols = ['posH', 'posV', 'tl', 'tr', 'bl', 'br']
     for c in required_cols:
         if c not in df.columns:
             return f"Missing required column in CSV: {c}", 400
             
-    # Calculate normalized LDR inputs to maintain intensity invariance
     ldr_sum = df['tl'] + df['tr'] + df['bl'] + df['br']
-    # Avoid division by zero
     ldr_sum = ldr_sum.replace(0, 1.0)
     
     df['n_tl'] = df['tl'] / ldr_sum
@@ -349,7 +472,6 @@ def train():
     df['n_bl'] = df['bl'] / ldr_sum
     df['n_br'] = df['br'] / ldr_sum
     
-    # Prepare features and targets
     X = df[['n_tl', 'n_tr', 'n_bl', 'n_br']].values
     y = df[['posH', 'posV']].values
     
@@ -358,11 +480,8 @@ def train():
     if model_type == 'linear':
         model = LinearRegression()
         model.fit(X, y)
-        
         y_pred = model.predict(X)
         
-        # Format model_params
-        # Intercept, weights from n_tl, n_tr, n_bl, n_br
         params_dict = {
             "model_type": "linear",
             "w_h": [
@@ -380,8 +499,7 @@ def train():
                 float(model.coef_[1][3])
             ]
         }
-    else: # MLP Neural Network
-        # Fit multi-output MLP regressor matching C++ layouts (4 inputs -> 8 hidden neurons -> 2 outputs)
+    else:
         model = MLPRegressor(
             hidden_layer_sizes=(8,),
             activation='relu',
@@ -392,11 +510,10 @@ def train():
         model.fit(X, y)
         y_pred = model.predict(X)
         
-        # Format MLP arrays to nested list format
-        w1 = model.coefs_[0].T.tolist()        # transpose shape (4,8) to (8,4)
-        b1 = model.intercepts_[0].tolist()     # shape (8,)
-        w2 = model.coefs_[1].T.tolist()        # transpose shape (8,2) to (2,8)
-        b2 = model.intercepts_[1].tolist()     # shape (2,)
+        w1 = model.coefs_[0].T.tolist()
+        b1 = model.intercepts_[0].tolist()
+        w2 = model.coefs_[1].T.tolist()
+        b2 = model.intercepts_[1].tolist()
         
         params_dict = {
             "model_type": "mlp",
@@ -406,19 +523,19 @@ def train():
             "b2": b2
         }
 
-    # Compute evaluation statistics
     r2_h = float(np.clip(1.0 - (np.sum((y[:, 0] - y_pred[:, 0])**2) / np.sum((y[:, 0] - np.mean(y[:, 0]))**2)), 0.0, 1.0))
     r2_v = float(np.clip(1.0 - (np.sum((y[:, 1] - y_pred[:, 1])**2) / np.sum((y[:, 1] - np.mean(y[:, 1]))**2)), 0.0, 1.0))
+    
+    # Update local training best score
+    last_r2_score = (r2_h + r2_v) / 2.0
     
     mae_h = float(np.mean(np.abs(y[:, 0] - y_pred[:, 0])))
     mae_v = float(np.mean(np.abs(y[:, 1] - y_pred[:, 1])))
     
-    # Save parameters to a temporary path
-    temp_path = '/tmp/model_params.json'
+    temp_path = os.path.join(os.path.dirname(__file__), 'model_params.json')
     with open(temp_path, 'w') as f:
         json.dump(params_dict, f, indent=2)
         
-    # Format actual vs prediction table (first 25 samples for visualization safety)
     results_table = []
     for idx, (act, prd) in enumerate(zip(y[:40], y_pred[:40])):
         err_h = abs(act[0] - prd[0])
@@ -429,6 +546,7 @@ def train():
             "pred": f"{int(prd[0])}&deg; / {int(prd[1])}&deg;",
             "err": f"{err_h:.1f}&deg; / {err_v:.1f}&deg;"
         })
+        
         
     preview = json.dumps(params_dict, indent=2)
     
@@ -445,10 +563,15 @@ def train():
 
 @app.route('/download')
 def download():
-    path = '/tmp/model_params.json'
+    path = os.path.join(os.path.dirname(__file__), 'model_params.json')
     if not os.path.exists(path):
         return "Model not trained yet", 400
     return send_file(path, as_attachment=True, download_name='model_params.json')
 
 if __name__ == '__main__':
+    # Werkzeug runs loader twice; ensure background thread spawns only once
+    if os.environ.get('WERKZEUG_RUN_MAIN') == 'true' or not app.debug:
+        sync_thread = threading.Thread(target=background_sync_loop, daemon=True)
+        sync_thread.start()
+        
     app.run(host='0.0.0.0', port=5000, debug=True)
