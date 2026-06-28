@@ -816,7 +816,7 @@ const char HTTP_INDEX[] PROGMEM = R"raw(
               </div>
               <div style="font-size:0.7rem; color:var(--text-main); font-family:monospace; margin-bottom:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Task: <span id="widget-training-status" style="color:var(--accent);">Synchronizing dataset...</span></div>
               <div class="progress-bar-container" style="width:100%; height:3px; background:rgba(255,255,255,0.05); border-radius:10px; overflow:hidden;">
-                <div style="width:35%; height:100%; background:linear-gradient(90deg, var(--accent) 0%, var(--primary) 100%); border-radius:10px; animation: progress-run 2s infinite ease-in-out;"></div>
+                <div style="width:35%; height:100%; background:linear-gradient(90deg, var(--accent) 0%, var(--primary) 100%); border-radius:10px; animation: progress-run 4.5s infinite ease-in-out;"></div>
               </div>
             </div>
           </div>
@@ -844,29 +844,29 @@ const char HTTP_INDEX[] PROGMEM = R"raw(
 
         <!-- Chatspace Interface -->
         <div class="card" style="flex: 1.2; justify-content: space-between; position: relative;">
-          <!-- Training Overlay -->
-          <div id="training-overlay" style="display:none; position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(6,9,19,0.92); z-index:10; flex-direction:column; align-items:center; justify-content:center; border-radius:12px; backdrop-filter:blur(6px); border:1px solid var(--accent-glow);">
-            <div style="position:relative; width:80px; height:80px; margin-bottom:15px;">
+          <!-- Active Training Overlay Screen -->
+          <div id="chat-training-overlay" style="display:none; position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(8,12,20,0.92); backdrop-filter:blur(8px); border-radius:12px; z-index:10; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center;">
+            <div style="width:120px; height:120px; margin-bottom:16px;">
               <svg viewBox="0 0 100 100" style="width:100%; height:100%; fill:none; stroke:var(--accent); stroke-width:1.5;">
-                <line x1="20" y1="50" x2="50" y2="20" style="stroke-dasharray:5; animation: dash 2s linear infinite;" />
-                <line x1="20" y1="50" x2="50" y2="50" style="stroke-dasharray:5; animation: dash 1.5s linear infinite;" />
-                <line x1="20" y1="50" x2="50" y2="80" style="stroke-dasharray:5; animation: dash 2.5s linear infinite;" />
-                <line x1="50" y1="20" x2="80" y2="35" style="stroke-dasharray:5; animation: dash 1.8s linear infinite;" />
-                <line x1="50" y1="50" x2="80" y2="35" style="stroke-dasharray:5; animation: dash 1.2s linear infinite;" />
-                <line x1="50" y1="50" x2="80" y2="65" style="stroke-dasharray:5; animation: dash 2s linear infinite;" />
-                <line x1="50" y1="80" x2="80" y2="65" style="stroke-dasharray:5; animation: dash 1.6s linear infinite;" />
-                <circle cx="20" cy="50" r="6" fill="#0ea5e9" style="filter: drop-shadow(0 0 6px #0ea5e9); animation: pulse-node 1.5s infinite;" />
-                <circle cx="50" cy="20" r="5" fill="#a855f7" style="filter: drop-shadow(0 0 5px #a855f7); animation: pulse-node 1.2s infinite;" />
-                <circle cx="50" cy="50" r="5" fill="#a855f7" style="filter: drop-shadow(0 0 5px #a855f7); animation: pulse-node 1.8s infinite;" />
-                <circle cx="50" cy="80" r="5" fill="#a855f7" style="filter: drop-shadow(0 0 5px #a855f7); animation: pulse-node 1.4s infinite;" />
-                <circle cx="80" cy="35" r="7" fill="#10b981" style="filter: drop-shadow(0 0 7px #10b981); animation: pulse-node 1.3s infinite;" />
-                <circle cx="80" cy="65" r="7" fill="#10b981" style="filter: drop-shadow(0 0 7px #10b981); animation: pulse-node 1.7s infinite;" />
+                <line x1="20" y1="50" x2="50" y2="20" style="stroke-dasharray:5; animation: dash 5s linear infinite;" />
+                <line x1="20" y1="50" x2="50" y2="50" style="stroke-dasharray:5; animation: dash 4s linear infinite;" />
+                <line x1="20" y1="50" x2="50" y2="80" style="stroke-dasharray:5; animation: dash 6s linear infinite;" />
+                <line x1="50" y1="20" x2="80" y2="35" style="stroke-dasharray:5; animation: dash 4.5s linear infinite;" />
+                <line x1="50" y1="50" x2="80" y2="35" style="stroke-dasharray:5; animation: dash 3s linear infinite;" />
+                <line x1="50" y1="50" x2="80" y2="65" style="stroke-dasharray:5; animation: dash 5s linear infinite;" />
+                <line x1="50" y1="80" x2="80" y2="65" style="stroke-dasharray:5; animation: dash 4s linear infinite;" />
+                <circle cx="20" cy="50" r="6" fill="#0ea5e9" style="filter: drop-shadow(0 0 6px #0ea5e9); animation: pulse-node 3.5s infinite;" />
+                <circle cx="50" cy="20" r="5" fill="#a855f7" style="filter: drop-shadow(0 0 5px #a855f7); animation: pulse-node 3s infinite;" />
+                <circle cx="50" cy="50" r="5" fill="#a855f7" style="filter: drop-shadow(0 0 5px #a855f7); animation: pulse-node 4s infinite;" />
+                <circle cx="50" cy="80" r="5" fill="#a855f7" style="filter: drop-shadow(0 0 5px #a855f7); animation: pulse-node 3.2s infinite;" />
+                <circle cx="80" cy="35" r="7" fill="#10b981" style="filter: drop-shadow(0 0 7px #10b981); animation: pulse-node 3s infinite;" />
+                <circle cx="80" cy="65" r="7" fill="#10b981" style="filter: drop-shadow(0 0 7px #10b981); animation: pulse-node 3.8s infinite;" />
               </svg>
             </div>
             <div style="font-family:'Outfit', sans-serif; font-size:1.1rem; font-weight:600; color:var(--accent); text-shadow:0 0 10px var(--accent-glow); margin-bottom:6px; letter-spacing:0.5px;">Optimizing Edge AI...</div>
             <div style="font-size:0.75rem; color:var(--text-muted); font-family:monospace; margin-bottom:12px; height:15px;" id="training-status-text">Fitting MLP Neural Network weights</div>
             <div style="width:140px; height:4px; background:rgba(255,255,255,0.05); border-radius:10px; overflow:hidden; position:relative;">
-              <div style="position:absolute; height:100%; background:linear-gradient(90deg, var(--accent) 0%, var(--primary) 100%); border-radius:10px; animation: progress-run 2s infinite ease-in-out; width: 30%;"></div>
+              <div style="position:absolute; height:100%; background:linear-gradient(90deg, var(--accent) 0%, var(--primary) 100%); border-radius:10px; animation: progress-run 4.5s infinite ease-in-out; width: 30%;"></div>
             </div>
           </div>
           <div class="card-title accent">
@@ -969,24 +969,25 @@ const char HTTP_INDEX[] PROGMEM = R"raw(
 
     function uploadModelFile(file) {
       if (!file) return;
-      const statusDiv = document.getElementById('upload-status');
-      statusDiv.textContent = "Uploading...";
       
-      const formData = new FormData();
-      formData.append('model_file', file);
-      
-      fetch('/deploy_model', {
-        method: 'POST',
-        body: formData
-      })
-      .then(res => res.text())
-      .then(msg => {
-        statusDiv.textContent = msg.includes("successfully") ? "Success" : "Error";
-        fetchTelemetry();
-      })
-      .catch(err => {
-        statusDiv.textContent = "Failed";
-      });
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const content = e.target.result;
+        fetch('/deploy_model', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'model_file=' + encodeURIComponent(content)
+        })
+        .then(res => res.text())
+        .then(msg => {
+          alert(msg);
+          fetchTelemetry();
+        })
+        .catch(err => {
+          alert("Upload failed: network or connection error");
+        });
+      };
+      reader.readAsText(file);
     }
 
     function fetchTelemetry() {
@@ -1380,9 +1381,20 @@ void handleDownloadCsv() {
 }
 
 void handleDeployModel() {
-  if (server.hasArg("model_file") || server.args() > 0) {
-    // Read the uploaded file payload
-    String modelJson = server.arg(0);
+  String modelJson = "";
+  if (server.hasArg("model_file")) {
+    modelJson = server.arg("model_file");
+  } else if (server.args() > 0) {
+    modelJson = server.arg(0);
+  } else {
+    modelJson = server.arg("plain");
+  }
+  
+  if (modelJson.length() == 0) {
+    Serial.println("BEEP:ERROR");
+    server.send(400, "text/plain", "Missing model file payload");
+    return;
+  }
     
     // Test validation of JSON content structure
 #if ARDUINOJSON_VERSION_MAJOR >= 7
@@ -1416,9 +1428,6 @@ void handleDeployModel() {
       Serial.println("BEEP:ERROR");
       server.send(500, "text/plain", "Model syntax error: failed verification reload");
     }
-  } else {
-    server.send(400, "text/plain", "Missing payload");
-  }
 }
 
 void handleDownloadModel() {
